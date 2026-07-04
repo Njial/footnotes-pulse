@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trap Runner — Collapse Pulse</title>
+<style>
+  :root{
+    --bg:#080b11; --panel:#0d1521; --panel2:#121926; --line:#1c2634;
+    --ink:#e7edf6; --ink2:#8fa3bc; --muted:#61758c; --blue:#86d9ff; --gold:#c9a35c;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);}
+  .wrap{max-width:560px;margin:0 auto;padding:32px 20px 48px;}
+  header h1{font-size:26px;font-weight:600;margin:0;letter-spacing:.2px;}
+  header .sub{color:var(--gold);font-size:14px;margin-top:6px;}
+  header .lede{color:var(--ink2);font-size:14px;line-height:1.55;margin-top:14px;}
+
+  .stage{position:relative;width:100%;height:300px;border-radius:16px;overflow:hidden;
+         background:var(--panel);border:1px solid var(--line);margin-top:22px;}
+  #ring{position:absolute;inset:8px;border-radius:11px;border:2px solid #d98a3a;pointer-events:none;}
+  .hud{position:absolute;top:18px;left:0;right:0;text-align:center;}
+  #buf{font-family:var(--mono);font-size:34px;font-weight:600;color:var(--blue);letter-spacing:1px;}
+  .hud .cap{font-size:10px;letter-spacing:2.5px;color:var(--muted);margin-top:3px;}
+  #bar{position:absolute;top:86px;left:50%;transform:translateX(-50%);display:flex;gap:3px;}
+  #bar span{width:16px;height:7px;border-radius:2px;background:#22344a;}
+  .doors{position:absolute;bottom:0;left:0;right:0;height:150px;display:flex;justify-content:center;
+         gap:26px;align-items:flex-end;padding-bottom:26px;}
+  .door{width:52px;height:118px;border-radius:20px 20px 6px 6px;background:#060a12;border:1px solid #243448;}
+  .door.mid{height:128px;border-color:#2a3d55;}
+  #collapse{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+            background:rgba(120,30,10,.34);}
+  #collapse span{font-size:19px;font-weight:600;letter-spacing:4px;color:#ffd9c2;}
+
+  .controls{display:flex;align-items:center;gap:14px;margin-top:18px;}
+  button.play{width:44px;height:44px;border-radius:9px;flex:0 0 auto;border:1px solid var(--line);
+        background:var(--panel2);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  button.play:hover{border-color:#33455e;}
+  input[type=range]{flex:1;accent-color:var(--gold);height:4px;}
+  .rate{min-width:104px;text-align:right;}
+  .rate b{font-size:15px;font-weight:600;}
+  .rate small{display:block;font-size:11px;color:var(--muted);}
+
+  .rm{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:13px;color:var(--ink2);}
+  .rm input{width:16px;height:16px;accent-color:var(--gold);}
+
+  .notes{margin-top:26px;border-top:1px solid var(--line);padding-top:22px;}
+  .note{display:flex;gap:12px;margin-bottom:16px;}
+  .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto;margin-top:5px;}
+  .note h3{font-size:14px;margin:0 0 3px;font-weight:600;color:var(--ink);}
+  .note p{font-size:13px;line-height:1.55;margin:0;color:var(--ink2);}
+
+  footer{margin-top:26px;font-size:12px;color:var(--muted);line-height:1.5;border-top:1px solid var(--line);padding-top:16px;}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Trap Runner</h1>
+    <div class="sub">Collapse pulse — interactive concept</div>
+    <p class="lede">Every chamber collapses on a timer. Instead of a bar you watch, the timer lives in the
+    <strong>pulsing edge glow</strong> — its rate is the clock. As the time buffer drains, the pulse accelerates
+    from a slow breath to a frantic strobe and heats from amber to red, so urgency stays in your peripheral vision
+    while your eyes stay on the doors.</p>
+  </header>
+
+  <div class="stage" role="img" aria-label="A chamber whose amber edge glow pulses faster and turns red as the time buffer counts down.">
+    <div id="ring"></div>
+    <div class="hud">
+      <div id="buf">+12.00</div>
+      <div class="cap">TIME BUFFER</div>
+    </div>
+    <div id="bar" aria-hidden="true"></div>
+    <div class="doors" aria-hidden="true">
+      <div class="door"></div><div class="door mid"></div><div class="door"></div>
+    </div>
+    <div id="collapse"><span>COLLAPSED</span></div>
+  </div>
+
+  <div class="controls">
+    <button id="play" class="play" aria-label="Pause">
+      <svg id="icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <rect x="6" y="5" width="4" height="14" rx="1"></rect><rect x="14" y="5" width="4" height="14" rx="1"></rect>
+      </svg>
+    </button>
+    <input id="slider" type="range" min="0" max="1200" value="1200" step="1" aria-label="Time remaining">
+    <div class="rate"><b id="rate">40 / min</b><small>pulse rate</small></div>
+  </div>
+
+  <label class="rm"><input type="checkbox" id="rm"> Reduced motion (photosensitive-safe: gentler pulse, colour carries the urgency)</label>
+
+  <div class="notes">
+    <div class="note"><span class="dot" style="background:#86d9ff"></span>
+      <div><h3>The pulse is the timer</h3><p>Its rate encodes time remaining, so you read “how long do I have”
+      without looking away from the traces on the doors — a fit for a one-thumb, eyes-on-the-puzzle game.</p></div></div>
+    <div class="note"><span class="dot" style="background:#d98a3a"></span>
+      <div><h3>Acceleration is the pressure</h3><p>Waiting is free early and expensive late. The quickening strobe
+      is what makes not-deciding progressively uncomfortable — the price of patience, felt rather than read.</p></div></div>
+    <div class="note"><span class="dot" style="background:#ff6a3d"></span>
+      <div><h3>Colour is a second channel</h3><p>Amber warming to red carries the same urgency as the rhythm, so the
+      cue still lands for players who don’t easily gauge tempo — and it’s what the reduced-motion variant leans on.</p></div></div>
+  </div>
+
+  <footer>Illustrative concept — a demonstration of timing and feel, not gameplay footage or final art.
+  Drag the slider to feel the pulse at any point on the clock, or toggle reduced motion.</footer>
+</div>
+
+<h2 class="sr">Interactive collapse-pulse demonstration.</h2>
+<script>
+(function(){
+  var ring=document.getElementById('ring'), buf=document.getElementById('buf'),
+      barEl=document.getElementById('bar'), rate=document.getElementById('rate'),
+      play=document.getElementById('play'), icon=document.getElementById('icon'),
+      slider=document.getElementById('slider'), cmsg=document.getElementById('collapse'),
+      rm=document.getElementById('rm');
+  var TOTAL=12, timeLeft=12, playing=true, phase=0, last=performance.now(), collapsing=false;
+
+  var segs=[];
+  for(var i=0;i<12;i++){var s=document.createElement('span');barEl.appendChild(s);segs.push(s);}
+
+  // default reduced-motion from the user's OS preference
+  try{ if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches){ rm.checked=true; } }catch(e){}
+
+  var AMBER=[217,138,58], HOT=[255,70,28];
+  function mix(a,b,t){return[Math.round(a[0]+(b[0]-a[0])*t),Math.round(a[1]+(b[1]-a[1])*t),Math.round(a[2]+(b[2]-a[2])*t)];}
+  function period(){
+    var f=Math.max(0,timeLeft)/TOTAL;
+    var p=180+f*1320;                       // 180ms (frantic) → 1500ms (calm)
+    if(rm.checked) p=Math.max(p,620);        // reduced motion: cap the fastest strobe
+    return p;
+  }
+  var ICON_PAUSE='<rect x="6" y="5" width="4" height="14" rx="1"></rect><rect x="14" y="5" width="4" height="14" rx="1"></rect>';
+  var ICON_PLAY='<path d="M8 5v14l11-7z"></path>';
+
+  function render(){
+    var f=Math.max(0,timeLeft)/TOTAL;
+    var c=mix(HOT,AMBER,f);
+    var pulse=0.5-0.5*Math.cos(2*Math.PI*phase);
+    var amp = rm.checked ? (5+pulse*8) : (6+pulse*(14+(1-f)*20));   // gentler ceiling in reduced motion
+    var alpha=(rm.checked?0.3:0.35)+pulse*(rm.checked?0.3:0.5);
+    ring.style.borderColor='rgba('+c[0]+','+c[1]+','+c[2]+','+(0.55+pulse*0.45)+')';
+    ring.style.boxShadow='inset 0 0 '+amp+'px rgba('+c[0]+','+c[1]+','+c[2]+','+alpha+'),'
+                        +'0 0 '+(amp*0.6)+'px rgba('+c[0]+','+c[1]+','+c[2]+','+(alpha*0.5)+')';
+    buf.textContent='+'+timeLeft.toFixed(2);
+    buf.style.color = f>0.34 ? '#86d9ff' : (f>0.16 ? '#f2b06a' : '#ff6a3d');
+    var fill=Math.round(f*12);
+    for(var i=0;i<12;i++){segs[i].style.background = i<fill ? (f>0.34?'#3f8fd6':(f>0.16?'#d98a3a':'#e2513a')) : '#22344a';}
+    rate.textContent=Math.round(60000/period())+' / min';
+  }
+  function frame(now){
+    var dt=Math.min(0.05,(now-last)/1000); last=now;
+    if(playing && !collapsing){
+      timeLeft-=dt;
+      phase+=(dt*1000)/period(); if(phase>=1)phase-=Math.floor(phase);
+      if(timeLeft<=0){ timeLeft=0; collapsing=true; cmsg.style.display='flex';
+        setTimeout(function(){ timeLeft=TOTAL; slider.value=1200; collapsing=false; cmsg.style.display='none'; },900); }
+    }
+    render();
+    requestAnimationFrame(frame);
+  }
+  function setPlaying(p){ playing=p; icon.innerHTML=p?ICON_PAUSE:ICON_PLAY; play.setAttribute('aria-label',p?'Pause':'Play'); }
+  play.addEventListener('click',function(){ setPlaying(!playing); });
+  slider.addEventListener('input',function(){
+    collapsing=false; cmsg.style.display='none'; setPlaying(false);
+    timeLeft=(+slider.value)/100;
+  });
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
